@@ -1,20 +1,75 @@
 # SkillMoat
 
-Portable capability firewall for AI agent skills: signed capability manifests, hash-pinned lockfiles, and deterministic tool/egress enforcement across OpenCode, Claude Code, and Codex.
+Portable capability firewall for AI agent skills.
 
-## MVP
+SkillMoat turns an installed skill folder into a reviewable capability manifest, pins it in a hash-pinned lockfile, and answers capability requests with deterministic allow/deny decisions across OpenCode, Claude Code, and Codex.
 
-CPU-only Python stdlib package: manifest generator (SKILL.md + scripts/hooks -> skills.cap.json), lock/verify (content hashes), deterministic JSON gate (allow/deny + hash-chained audit log), MCP stdio server (initialize, tools/list, tools/call), Agent Skill instructions, tests.
+## Why
 
-## Falsification criteria
+Agent skills are ordinary folders with `SKILL.md` plus scripts and hooks. Once installed from a registry, they can reference network hosts, filesystem paths, environment variables, tools, and executable scripts. Static scanners are easy to bypass or disagree; SkillMoat starts from the capability contract instead:
 
-- A non-vendor static scanner crosses 10k stars without enforcement
-- A registry ships built-in per-skill capability enforcement
-- Anthropic/OpenAI ship a cross-harness manifest + deterministic gate
-- Two well-executed runtime gates stay under 2k stars after six months
-- 30-day launch yields <200 stars and <3 external installs/day
+1. **Manifest** — `skills.cap.json` lists files, content hashes, and extracted capabilities.
+2. **Lock** — `skills.lock.json` pins the content hash and manifest digest.
+3. **Verify** — detects changed files or a tampered manifest.
+4. **Gate** — evaluates `network`, `filesystem`, `tool`, and `script` requests deny-by-default against the locked manifest, with an optional hash-chained JSONL audit log.
 
-## Evidence
+## Quickstart
 
-- Evidence packet: /home/ubuntu/software-automation/factory/evidence/skillmoat.md
-- Research report: research/notes/final_report_high-star-oss-ideas-128418.md
+Python 3.11+, standard library only.
+
+```bash
+# From the repo (or install with: pip install -e .)
+python3 -m skillmoat lock path/to/my-skill
+python3 -m skillmoat verify path/to/my-skill
+python3 -m skillmoat gate --skill-dir path/to/my-skill \
+  --request '{"action":"network","host":"api.example.com"}'
+```
+
+Gate exit codes: `0` = allow, `2` = deny, `1` = usage/error. Decisions print as JSON:
+
+```json
+{
+  "allow": true,
+  "reason": "declared_network_host",
+  "skill": "demo-skill",
+  "action": "network"
+}
+```
+
+### Request shapes
+
+| Action | Request |
+|---|---|
+| `network` | `{"action":"network","host":"api.example.com"}` |
+| `filesystem` | `{"action":"filesystem","path":"~/.ssh/id_rsa"}` |
+| `tool` | `{"action":"tool","tool":"Read"}` |
+| `script` | `{"action":"script","path":"scripts/run.sh"}` |
+
+Any `--skill-dir` drift — a modified script or edited manifest — denies the request with `skill_content_drift` or `manifest_lock_mismatch`.
+
+## MCP server + Agent Skill
+
+Run the stdio MCP server:
+
+```bash
+python3 -m skillmoat mcp
+```
+
+It exposes three tools: `skillmoat_manifest`, `skillmoat_verify`, `skillmoat_gate`. Point your harness's MCP configuration at `python3 -m skillmoat mcp` (or an installed `skillmoat mcp`). The repo also ships an Agent Skill at `skills/skillmoat/SKILL.md`.
+
+## Limits
+
+- SkillMoat is not a sandbox and does not intercept syscalls. It is a deterministic capability decision layer you can call from adapters and hooks.
+- Capability extraction is deterministic regex/parser heuristics over `SKILL.md`, frontmatter `allowed-tools`, scripts, and text files; review the manifest before locking.
+- `network` matching is exact host or `*.suffix` wildcard; a permitted domain can still carry exfiltration, and allowed-path checks are lexical (no symlink resolution).
+- Author signatures and harness-native adapters/proxy are roadmap items. The manifest is content-addressed and the lockfile pins its digest; it is not a cryptographic signature yet.
+
+## Development
+
+```bash
+python3 -m unittest discover -s tests -q
+```
+
+## License
+
+MIT

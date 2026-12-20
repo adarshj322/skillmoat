@@ -1,0 +1,23 @@
+---
+name: skillmoat
+description: Portable capability firewall for AI agent skills. Generates deterministic capability manifests, pins them in lockfiles, verifies drift, and evaluates allow/deny capability requests.
+---
+
+# SkillMoat
+
+Use SkillMoat before installing or running an untrusted agent skill. It turns a skill folder into a reviewable capability manifest and enforces declared capabilities deterministically.
+
+## Commands
+
+- `skillmoat lock <skill-dir>` — generate `skills.cap.json` and `skills.lock.json` in the skill directory.
+- `skillmoat verify <skill-dir>` — confirm the skill files, manifest and lockfile still match.
+- `skillmoat gate --skill-dir <skill-dir> --request '{"action":"network","host":"api.example.com"}'` — get a deterministic `allow`/`deny` decision.
+- `skillmoat gate --skill-dir <skill-dir> --request '{"action":"filesystem","path":"~/.ssh/id_rsa"}' --audit audit.jsonl` — log the decision in a hash-chained audit trail.
+- `skillmoat mcp` — start the stdio MCP server exposing `skillmoat_manifest`, `skillmoat_verify`, and `skillmoat_gate`.
+
+## Rules
+
+- Review the generated `skills.cap.json` with a human before accepting a new lockfile. If a capability is undeclared, ask before editing the manifest or lockfile.
+- An `allow` decision means a capability was declared; it is not proof that the skill is safe.
+- Never widen `skills.cap.json` or regenerate `skills.lock.json` silently to bypass a denied request.
+- Supported request shapes: `{"action":"network","host":"..."}`, `{"action":"filesystem","path":"..."}`, `{"action":"tool","tool":"..."}`, `{"action":"script","path":"..."}`.
