@@ -11,6 +11,7 @@ Use SkillMoat before installing or running an untrusted agent skill. It turns a 
 
 - `skillmoat lock <skill-dir>` — generate `skills.cap.json` and `skills.lock.json` in the skill directory.
 - `skillmoat verify <skill-dir>` — confirm the skill files, manifest and lockfile still match.
+- `skillmoat report <skill-dir>` — print a concise Markdown summary of `skills.cap.json` (manifest-only; lockfile and skill files are not verified).
 - `skillmoat gate --skill-dir <skill-dir> --request '{"action":"network","host":"api.example.com"}'` — get a deterministic `allow`/`deny` decision.
 - `skillmoat gate --skill-dir <skill-dir> --request '{"action":"filesystem","path":"~/.ssh/id_rsa"}' --audit audit.jsonl` — log the decision in a hash-chained audit trail.
 - `skillmoat mcp` — start the stdio MCP server exposing `skillmoat_manifest`, `skillmoat_verify`, and `skillmoat_gate`.

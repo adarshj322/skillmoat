@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 from . import __version__
 from .gate import append_audit, evaluate, load_manifest_lock, verify_audit
 from .manifest import (
+    CAPABILITY_FIELDS,
     LOCK_NAME,
     MANIFEST_NAME,
+    _capability_sets,
     create_lock,
     diff_manifests,
     manifest_digest,
@@ -60,6 +63,81 @@ def _read_manifest_file(path: str) -> dict:
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a JSON object")
     return data
+
+
+def _md_text(value: str) -> str:
+    cleaned = "".join(
+        " " if ord(ch) < 32 or 127 <= ord(ch) <= 159 or ch.isspace() else ch
+        for ch in value
+    )
+    cleaned = re.sub(r" +", " ", cleaned).strip()
+    if not cleaned:
+        return "_None._"
+    return cleaned.translate(str.maketrans({
+        "&": "&amp;", "\\": "&#92;", "`": "&#96;", "<": "&lt;", ">": "&gt;",
+        "#": "&#35;", "*": "&#42;", "_": "&#95;", "[": "&#91;", "]": "&#93;",
+        "|": "&#124;",
+    }))
+
+
+def _render_report(manifest: dict) -> str:
+    skill = manifest.get("skill")
+    if not isinstance(skill, dict):
+        raise ValueError("manifest.skill: expected a JSON object")
+    name = skill.get("name")
+    if not isinstance(name, str):
+        raise ValueError("manifest.skill.name: expected a string")
+    description = skill.get("description")
+    if not isinstance(description, str):
+        raise ValueError("manifest.skill.description: expected a string")
+    files = manifest.get("files")
+    if not isinstance(files, list):
+        raise ValueError("manifest.files: expected a list")
+    content_hash = manifest.get("content_hash")
+    if not isinstance(content_hash, str):
+        raise ValueError("manifest.content_hash: expected a string")
+    caps = _capability_sets(manifest)
+    lines = [
+        "# SkillMoat capability report",
+        "",
+        "> Manifest-only summary from `skills.cap.json`: the lockfile and skill files were not verified.",
+        "",
+        "## Skill",
+        "",
+        f"- **Name:** {_md_text(name)}",
+        f"- **Description:** {_md_text(description)}",
+        f"- **Files:** {len(files)}",
+        f"- **Content hash:** {_md_text(content_hash)}",
+        "",
+        "## Capabilities",
+    ]
+    for field in CAPABILITY_FIELDS:
+        lines.extend(["", f"### {field}", ""])
+        seen: set[str] = set()
+        items = []
+        for value in sorted(caps[field]):
+            text = _md_text(value)
+            if text not in seen:
+                seen.add(text)
+                items.append(text)
+        if items:
+            lines.extend(f"- {item}" for item in items)
+        else:
+            lines.append("_None._")
+    return "\n".join(lines)
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    try:
+        manifest = _read_manifest_file(
+            str(Path(args.skill_dir) / MANIFEST_NAME)
+        )
+        report = _render_report(manifest)
+    except (OSError, ValueError) as e:
+        print(f"skillmoat: {e}", file=sys.stderr)
+        return 1
+    print(report)
+    return 0
 
 
 def cmd_diff(args: argparse.Namespace) -> int:
@@ -128,6 +206,10 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("old_manifest")
     d.add_argument("new_manifest")
     d.set_defaults(fn=cmd_diff)
+
+    r = sub.add_parser("report", help="print a Markdown summary of a skill manifest")
+    r.add_argument("skill_dir")
+    r.set_defaults(fn=cmd_report)
 
     g = sub.add_parser("gate", help="evaluate a deterministic capability request")
     g.add_argument("--skill-dir")

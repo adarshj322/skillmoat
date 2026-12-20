@@ -55,6 +55,14 @@ python3 -m skillmoat diff old/skills.cap.json new/skills.cap.json
 
 Prints `{"added": {...}, "removed": {...}}` with sorted differences for each capability field (`network_hosts`, `filesystem_paths`, `env_vars`, `tools`, `scripts`). Exits `1` when any capability is added (the manifest widened), `0` otherwise. Invalid or missing manifests print `skillmoat: ...` to stderr and exit `1`.
 
+### Capability reports
+
+```bash
+python3 -m skillmoat report path/to/my-skill
+```
+
+Prints a concise Markdown capability summary from `skills.cap.json` (name, description, file count, content hash, and all five capability fields, with empty fields shown explicitly). It is manifest-only: the lockfile and skill files are not verified. Invalid or missing manifests print `skillmoat: ...` to stderr and exit `1`.
+
 ## MCP server + Agent Skill
 
 Run the stdio MCP server:
