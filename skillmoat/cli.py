@@ -13,6 +13,7 @@ from .manifest import (
     LOCK_NAME,
     MANIFEST_NAME,
     create_lock,
+    diff_manifests,
     manifest_digest,
     verify,
     write_manifest,
@@ -52,6 +53,25 @@ def cmd_verify(args: argparse.Namespace) -> int:
     result = verify(Path(args.skill_dir))
     _emit(result)
     return 0 if result.get("ok") else 1
+
+
+def _read_manifest_file(path: str) -> dict:
+    data = json.loads(Path(path).read_text())
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a JSON object")
+    return data
+
+
+def cmd_diff(args: argparse.Namespace) -> int:
+    try:
+        old = _read_manifest_file(args.old_manifest)
+        new = _read_manifest_file(args.new_manifest)
+        result = diff_manifests(old, new)
+    except (OSError, ValueError) as e:
+        print(f"skillmoat: {e}", file=sys.stderr)
+        return 1
+    _emit(result)
+    return 1 if any(result["added"].values()) else 0
 
 
 def cmd_gate(args: argparse.Namespace) -> int:
@@ -103,6 +123,11 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("verify", help="verify manifest, lockfile and current files")
     v.add_argument("skill_dir")
     v.set_defaults(fn=cmd_verify)
+
+    d = sub.add_parser("diff", help="diff capabilities between two manifests")
+    d.add_argument("old_manifest")
+    d.add_argument("new_manifest")
+    d.set_defaults(fn=cmd_diff)
 
     g = sub.add_parser("gate", help="evaluate a deterministic capability request")
     g.add_argument("--skill-dir")

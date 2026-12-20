@@ -10,6 +10,9 @@ from pathlib import Path
 SCHEMA_VERSION = 1
 MANIFEST_NAME = "skills.cap.json"
 LOCK_NAME = "skills.lock.json"
+CAPABILITY_FIELDS = (
+    "network_hosts", "filesystem_paths", "env_vars", "tools", "scripts",
+)
 
 SKIP_DIRS = {
     ".git",
@@ -212,6 +215,27 @@ def create_lock(root: Path, manifest_path: Path | str | None = None,
     }
     lpath.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n")
     return manifest, lock, mpath, lpath
+
+
+def _capability_sets(manifest: dict) -> dict[str, set[str]]:
+    caps = manifest.get("capabilities", {})
+    if not isinstance(caps, dict):
+        raise ValueError("capabilities: expected a JSON object")
+    result: dict[str, set[str]] = {}
+    for field in CAPABILITY_FIELDS:
+        raw = caps.get(field, [])
+        if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+            raise ValueError(f"capabilities.{field}: expected a list of strings")
+        result[field] = set(raw)
+    return result
+
+
+def diff_manifests(old: dict, new: dict) -> dict:
+    old_caps, new_caps = _capability_sets(old), _capability_sets(new)
+    return {
+        "added": {f: sorted(new_caps[f] - old_caps[f]) for f in CAPABILITY_FIELDS},
+        "removed": {f: sorted(old_caps[f] - new_caps[f]) for f in CAPABILITY_FIELDS},
+    }
 
 
 def _read_json(path: Path) -> dict | None:

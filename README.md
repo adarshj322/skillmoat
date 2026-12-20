@@ -47,6 +47,14 @@ Gate exit codes: `0` = allow, `2` = deny, `1` = usage/error. Decisions print as 
 
 Any `--skill-dir` drift — a modified script or edited manifest — denies the request with `skill_content_drift` or `manifest_lock_mismatch`.
 
+### Diffing manifests
+
+```bash
+python3 -m skillmoat diff old/skills.cap.json new/skills.cap.json
+```
+
+Prints `{"added": {...}, "removed": {...}}` with sorted differences for each capability field (`network_hosts`, `filesystem_paths`, `env_vars`, `tools`, `scripts`). Exits `1` when any capability is added (the manifest widened), `0` otherwise. Invalid or missing manifests print `skillmoat: ...` to stderr and exit `1`.
+
 ## MCP server + Agent Skill
 
 Run the stdio MCP server:
