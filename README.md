@@ -73,6 +73,14 @@ python3 -m skillmoat hook-config --harness codex
 
 Prints a deterministic JSON envelope `{"harness", "snippet", "notes"}`. The snippet is a harness-native example: OpenCode JSON with a local MCP server, Claude Code JSON with a `PreToolUse` gate hook, or Codex TOML with an MCP server. Snippets are examples, not automatic adapters: merge them into your harness config and replace `/path/to/skill` in the Claude Code hook with the locked skill directory. Notes identify placeholder paths and restate gate exit codes (`0` allow, `2` deny, `1` usage/error). Unknown harnesses print `skillmoat: ...` to stderr and exit `1`.
 
+### Audit log tail
+
+```bash
+python3 -m skillmoat audit-tail audit.jsonl --limit 5
+```
+
+Prints one deterministic JSON object with `entries` and `verification`. `entries` contains the last N non-blank records in original log order, each shaped `{"line", "entry", "verified"}`: `line` is the 1-based physical line number, `entry` is the parsed record or `null` for malformed JSON/non-object lines, and `verified` is `true` only when the hash chain through that line is valid. `verification` matches `audit-verify` (`{"ok", "entries", "errors"}`). Exits `0` when the whole log verifies, `1` when verification fails, and `1` with `skillmoat: ...` on stderr for a missing/unreadable file or an invalid `--limit` (must be a positive integer).
+
 ## MCP server + Agent Skill
 
 Run the stdio MCP server:

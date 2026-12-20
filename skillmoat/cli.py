@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .gate import append_audit, evaluate, load_manifest_lock, verify_audit
+from .gate import append_audit, evaluate, load_manifest_lock, tail_audit, verify_audit
 from .manifest import (
     CAPABILITY_FIELDS,
     LOCK_NAME,
@@ -245,6 +245,19 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:
     return 0 if result.get("ok") else 1
 
 
+def cmd_audit_tail(args: argparse.Namespace) -> int:
+    try:
+        limit = int(args.limit)
+        if limit <= 0:
+            raise ValueError(f"invalid --limit: {args.limit} (expected a positive integer)")
+        result = tail_audit(Path(args.audit_path), limit)
+    except (OSError, ValueError) as e:
+        print(f"skillmoat: {e}", file=sys.stderr)
+        return 1
+    _emit(result)
+    return 0 if result["verification"].get("ok") else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="skillmoat", description=__doc__)
     p.add_argument("--version", action="version", version=f"skillmoat {__version__}")
@@ -287,6 +300,11 @@ def build_parser() -> argparse.ArgumentParser:
     av = sub.add_parser("audit-verify", help="verify a hash-chained audit log")
     av.add_argument("audit_path")
     av.set_defaults(fn=cmd_audit_verify)
+
+    at = sub.add_parser("audit-tail", help="print the last N audit decisions with verification status")
+    at.add_argument("audit_path")
+    at.add_argument("--limit", required=True)
+    at.set_defaults(fn=cmd_audit_tail)
 
     s = sub.add_parser("mcp", help="run the stdio MCP server")
     s.set_defaults(fn=lambda _args: run_stdio())

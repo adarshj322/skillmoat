@@ -127,11 +127,9 @@ def append_audit(audit_path: str | Path, record: dict) -> dict:
     return entry
 
 
-def verify_audit(audit_path: str | Path) -> dict:
-    path = Path(audit_path)
-    if not path.exists():
-        return {"ok": False, "entries": 0, "errors": ["audit_missing"]}
+def _scan_audit(path: Path, limit: int | None = None) -> tuple[dict, list[dict]]:
     errors: list[str] = []
+    recorded: list[dict] = []
     prev = "GENESIS"
     count = 0
     for i, line in enumerate(path.read_text().splitlines(), 1):
@@ -143,10 +141,14 @@ def verify_audit(audit_path: str | Path) -> dict:
         except ValueError:
             errors.append(f"line {i}: invalid json")
             prev = "UNKNOWN"
+            if limit is not None:
+                recorded.append({"line": i, "entry": None, "verified": False})
             continue
         if not isinstance(entry, dict):
             errors.append(f"line {i}: not an object")
             prev = "UNKNOWN"
+            if limit is not None:
+                recorded.append({"line": i, "entry": None, "verified": False})
             continue
         recorded_hash = entry.get("entry_hash")
         body = {k: v for k, v in entry.items() if k != "entry_hash"}
@@ -156,4 +158,19 @@ def verify_audit(audit_path: str | Path) -> dict:
         if recorded_hash != expected:
             errors.append(f"line {i}: entry_hash mismatch")
         prev = str(recorded_hash or "UNKNOWN")
-    return {"ok": not errors, "entries": count, "errors": errors}
+        if limit is not None:
+            recorded.append({"line": i, "entry": entry, "verified": not errors})
+    verification = {"ok": not errors, "entries": count, "errors": errors}
+    return verification, recorded[-limit:] if limit else []
+
+
+def verify_audit(audit_path: str | Path) -> dict:
+    path = Path(audit_path)
+    if not path.exists():
+        return {"ok": False, "entries": 0, "errors": ["audit_missing"]}
+    return _scan_audit(path)[0]
+
+
+def tail_audit(audit_path: str | Path, limit: int) -> dict:
+    verification, entries = _scan_audit(Path(audit_path), limit)
+    return {"entries": entries, "verification": verification}
