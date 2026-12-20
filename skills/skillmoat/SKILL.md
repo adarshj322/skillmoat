@@ -14,6 +14,7 @@ Use SkillMoat before installing or running an untrusted agent skill. It turns a 
 - `skillmoat report <skill-dir>` — print a concise Markdown summary of `skills.cap.json` (manifest-only; lockfile and skill files are not verified).
 - `skillmoat gate --skill-dir <skill-dir> --request '{"action":"network","host":"api.example.com"}'` — get a deterministic `allow`/`deny` decision.
 - `skillmoat gate --skill-dir <skill-dir> --request '{"action":"filesystem","path":"~/.ssh/id_rsa"}' --audit audit.jsonl` — log the decision in a hash-chained audit trail.
+- `skillmoat hook-config --harness opencode|claude-code|codex` — print a JSON envelope with an example harness-native MCP or hook config snippet (JSON for `opencode`/`claude-code`, TOML for `codex`) and notes. Snippets are examples, not automatic adapters; replace `/path/to/skill` in the `claude-code` hook with the locked skill directory. Gate exit codes: `0` allow, `2` deny, `1` usage/error.
 - `skillmoat mcp` — start the stdio MCP server exposing `skillmoat_manifest`, `skillmoat_verify`, and `skillmoat_gate`.
 
 ## Rules

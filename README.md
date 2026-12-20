@@ -63,6 +63,16 @@ python3 -m skillmoat report path/to/my-skill
 
 Prints a concise Markdown capability summary from `skills.cap.json` (name, description, file count, content hash, and all five capability fields, with empty fields shown explicitly). It is manifest-only: the lockfile and skill files are not verified. Invalid or missing manifests print `skillmoat: ...` to stderr and exit `1`.
 
+### Harness hook configuration examples
+
+```bash
+python3 -m skillmoat hook-config --harness opencode
+python3 -m skillmoat hook-config --harness claude-code
+python3 -m skillmoat hook-config --harness codex
+```
+
+Prints a deterministic JSON envelope `{"harness", "snippet", "notes"}`. The snippet is a harness-native example: OpenCode JSON with a local MCP server, Claude Code JSON with a `PreToolUse` gate hook, or Codex TOML with an MCP server. Snippets are examples, not automatic adapters: merge them into your harness config and replace `/path/to/skill` in the Claude Code hook with the locked skill directory. Notes identify placeholder paths and restate gate exit codes (`0` allow, `2` deny, `1` usage/error). Unknown harnesses print `skillmoat: ...` to stderr and exit `1`.
+
 ## MCP server + Agent Skill
 
 Run the stdio MCP server:

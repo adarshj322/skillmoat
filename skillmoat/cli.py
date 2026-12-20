@@ -127,6 +127,67 @@ def _render_report(manifest: dict) -> str:
     return "\n".join(lines)
 
 
+_HOOK_CONFIG_NOTES = "Gate exit codes: 0 = allow, 2 = deny, 1 = usage/error."
+
+
+def _hook_config_payload(harness: str) -> dict:
+    if harness == "opencode":
+        snippet = json.dumps({
+            "$schema": "https://opencode.ai/config.json",
+            "mcp": {
+                "servers": {
+                    "skillmoat": {
+                        "type": "local",
+                        "command": ["skillmoat", "mcp"],
+                    }
+                }
+            },
+        }, indent=2, sort_keys=True)
+        notes = (
+            "Example only, not an automatic adapter: merge into opencode.json. "
+            "No placeholder paths; uses skillmoat from PATH. " + _HOOK_CONFIG_NOTES
+        )
+    elif harness == "claude-code":
+        command = (
+            "skillmoat gate --skill-dir /path/to/skill "
+            "--request '{\"action\":\"tool\",\"tool\":\"Bash\"}'"
+        )
+        snippet = json.dumps({
+            "hooks": {
+                "PreToolUse": [{
+                    "matcher": "Bash",
+                    "hooks": [{"type": "command", "command": command}],
+                }]
+            }
+        }, indent=2, sort_keys=True)
+        notes = (
+            "Example only, not an automatic adapter: merge into Claude Code settings. "
+            "Replace /path/to/skill with the locked skill directory; optionally add "
+            "--audit /path/to/audit.jsonl to append decisions to a hash-chained log. "
+            + _HOOK_CONFIG_NOTES + " Claude Code PreToolUse blocks on exit 2."
+        )
+    elif harness == "codex":
+        snippet = "[mcp_servers.skillmoat]\ncommand = \"skillmoat\"\nargs = [\"mcp\"]\n"
+        notes = (
+            "Example only, not an automatic adapter: merge into ~/.codex/config.toml "
+            "or .codex/config.toml. No placeholder paths; uses skillmoat from PATH. "
+            + _HOOK_CONFIG_NOTES
+        )
+    else:
+        raise ValueError(f"unsupported harness: {harness}")
+    return {"harness": harness, "snippet": snippet, "notes": notes}
+
+
+def cmd_hook_config(args: argparse.Namespace) -> int:
+    try:
+        payload = _hook_config_payload(args.harness)
+    except ValueError as e:
+        print(f"skillmoat: {e}", file=sys.stderr)
+        return 1
+    _emit(payload)
+    return 0
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     try:
         manifest = _read_manifest_file(
@@ -210,6 +271,10 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("report", help="print a Markdown summary of a skill manifest")
     r.add_argument("skill_dir")
     r.set_defaults(fn=cmd_report)
+
+    hc = sub.add_parser("hook-config", help="print example harness hook/MCP configuration")
+    hc.add_argument("--harness", required=True)
+    hc.set_defaults(fn=cmd_hook_config)
 
     g = sub.add_parser("gate", help="evaluate a deterministic capability request")
     g.add_argument("--skill-dir")
