@@ -12,6 +12,7 @@ Agent skills are ordinary folders with `SKILL.md` plus scripts and hooks. Once i
 2. **Lock** — `skills.lock.json` pins the content hash and manifest digest.
 3. **Verify** — detects changed files or a tampered manifest.
 4. **Gate** — evaluates `network`, `filesystem`, `tool`, and `script` requests deny-by-default against the locked manifest, with an optional hash-chained JSONL audit log.
+5. **Sign** — optionally writes a detached Ed25519 signature over the manifest digest, verifiable in `verify` and `gate`.
 
 ## Quickstart
 
@@ -46,6 +47,21 @@ Gate exit codes: `0` = allow, `2` = deny, `1` = usage/error. Decisions print as 
 | `script` | `{"action":"script","path":"scripts/run.sh"}` |
 
 Any `--skill-dir` drift — a modified script or edited manifest — denies the request with `skill_content_drift` or `manifest_lock_mismatch`.
+
+### Manifest signing
+
+```bash
+python3 -m skillmoat sign path/to/my-skill --key private.key
+python3 -m skillmoat verify path/to/my-skill --require-signature --public-key public.key
+python3 -m skillmoat gate --skill-dir path/to/my-skill --require-signature \
+  --public-key public.key --request '{"action":"tool","tool":"Read"}'
+```
+
+`sign` loads the existing `skills.cap.json`, signs its canonical manifest digest with Ed25519 (pure Python standard library, no dependencies), and writes only `skills.cap.json.sig`. It does not rewrite `skills.cap.json` or `skills.lock.json`, and the signature file is excluded from `content_hash` like the manifest and lockfile. `--key` is the path to a file containing a 64-hex-character (32-byte) Ed25519 private seed; whitespace is ignored. The artifact is sorted JSON with `schema_version` (`1`), `algorithm` (`ed25519`), `manifest_sha256`, `public_key`, and `signature` (hex), and repeated signing produces identical bytes. The private seed is never printed. `sign` exits `1` with one `skillmoat: ...` stderr line for a bad directory, missing/invalid manifest, or missing/unreadable/malformed key.
+
+`verify --require-signature` checks `skills.cap.json.sig` against the manifest and adds `signature_missing`, `signature_invalid`, or `signature_mismatch` to `drift` (exit `1`) when it is missing, malformed, tampered, or does not match the manifest. `gate --require-signature` denies with the same reason code and exit `2` before capability evaluation. Without `--require-signature`, both commands behave exactly as before. `--public-key` is optional and points to a file containing the pinned 64-hex-character Ed25519 public key; when omitted, the artifact's embedded `public_key` is checked for self-consistency. With explicit `gate --manifest`/`--lock` paths, the signature path is `<manifest-path>.sig`.
+
+Trust anchor limit: without a pinned `--public-key`, a signature proves consistency between the manifest and the signature artifact, not authorship — an attacker who can replace both files can re-sign with their own key. Pin `--public-key` out of band to authenticate the signer. The pure-Python Ed25519 implementation is not constant-time.
 
 ### Diffing manifests
 
@@ -108,7 +124,7 @@ It exposes three tools: `skillmoat_manifest`, `skillmoat_verify`, `skillmoat_gat
 - SkillMoat is not a sandbox and does not intercept syscalls. It is a deterministic capability decision layer you can call from adapters and hooks.
 - Capability extraction is deterministic regex/parser heuristics over `SKILL.md`, frontmatter `allowed-tools`, scripts, and text files; review the manifest before locking.
 - `network` matching is exact host or `*.suffix` wildcard; a permitted domain can still carry exfiltration, and allowed-path checks are lexical (no symlink resolution).
-- Author signatures and harness-native adapters/proxy are roadmap items. The manifest is content-addressed and the lockfile pins its digest; it is not a cryptographic signature yet.
+- Harness-native adapters/proxy are roadmap items. The manifest is content-addressed and the lockfile pins its digest; detached Ed25519 signatures via `skillmoat sign` are optional, and without a pinned `--public-key` they prove consistency between manifest and signature artifact, not authorship.
 
 ## Development
 

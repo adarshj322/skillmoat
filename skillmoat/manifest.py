@@ -10,6 +10,7 @@ from pathlib import Path
 SCHEMA_VERSION = 1
 MANIFEST_NAME = "skills.cap.json"
 LOCK_NAME = "skills.lock.json"
+SIGNATURE_NAME = "skills.cap.json.sig"
 CAPABILITY_FIELDS = (
     "network_hosts", "filesystem_paths", "env_vars", "tools", "scripts",
 )
@@ -97,7 +98,7 @@ def iter_skill_files(root: Path):
         if any(part in SKIP_DIRS for part in rel_parts):
             continue
         rel = p.relative_to(root).as_posix()
-        if p.name in (MANIFEST_NAME, LOCK_NAME):
+        if p.name in (MANIFEST_NAME, LOCK_NAME, SIGNATURE_NAME):
             continue
         yield rel, p
 
@@ -247,7 +248,10 @@ def _read_json(path: Path) -> dict | None:
 
 
 def verify(root: Path, manifest_path: Path | str | None = None,
-           lock_path: Path | str | None = None) -> dict:
+           lock_path: Path | str | None = None, *,
+           require_signature: bool = False,
+           signature_path: Path | str | None = None,
+           public_key: Path | str | None = None) -> dict:
     root = Path(root)
     mpath = Path(manifest_path) if manifest_path else root / MANIFEST_NAME
     lpath = Path(lock_path) if lock_path else root / LOCK_NAME
@@ -276,6 +280,12 @@ def verify(root: Path, manifest_path: Path | str | None = None,
         drift.append("manifest_tampered")
     if manifest.get("skill", {}).get("name") != lock.get("skill"):
         drift.append("skill_name_mismatch")
+    if require_signature:
+        from .signing import signature_status
+        spath = Path(signature_path) if signature_path else root / SIGNATURE_NAME
+        code = signature_status(manifest, spath, public_key)
+        if code:
+            drift.append(code)
     return {
         "ok": not drift,
         "drift": drift,

@@ -15,6 +15,7 @@ from .manifest import (
     CAPABILITY_FIELDS,
     LOCK_NAME,
     MANIFEST_NAME,
+    SIGNATURE_NAME,
     _capability_sets,
     create_lock,
     diff_manifests,
@@ -23,6 +24,7 @@ from .manifest import (
     write_manifest,
 )
 from .mcp_server import run_stdio
+from .signing import write_signature
 
 
 def _emit(obj: object) -> None:
@@ -54,9 +56,42 @@ def cmd_lock(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    result = verify(Path(args.skill_dir))
+    try:
+        result = verify(
+            Path(args.skill_dir),
+            require_signature=args.require_signature,
+            public_key=args.public_key,
+        )
+    except (OSError, ValueError) as e:
+        print(f"skillmoat: {e}", file=sys.stderr)
+        return 1
     _emit(result)
     return 0 if result.get("ok") else 1
+
+
+def cmd_sign(args: argparse.Namespace) -> int:
+    skill_dir = Path(args.skill_dir)
+    try:
+        if not skill_dir.is_dir():
+            raise ValueError(f"not a directory: {skill_dir}")
+        manifest = _read_manifest_file(str(skill_dir / MANIFEST_NAME))
+        skill = manifest.get("skill")
+        if not isinstance(skill, dict) or not isinstance(skill.get("name"), str):
+            raise ValueError("manifest_invalid: skill.name missing")
+        artifact, path = write_signature(
+            manifest, Path(args.key).read_text(), skill_dir / SIGNATURE_NAME
+        )
+    except (OSError, ValueError) as e:
+        print(f"skillmoat: {e}", file=sys.stderr)
+        return 1
+    _emit({
+        "signature_path": str(path),
+        "skill": skill["name"],
+        "algorithm": artifact["algorithm"],
+        "manifest_sha256": artifact["manifest_sha256"],
+        "public_key": artifact["public_key"],
+    })
+    return 0
 
 
 def _read_manifest_file(path: str) -> dict:
@@ -232,7 +267,12 @@ def cmd_gate(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as e:
         print(f"skillmoat: {e}", file=sys.stderr)
         return 1
-    decision = evaluate(manifest, lock, request, skill_dir=skill_dir)
+    decision = evaluate(
+        manifest, lock, request, skill_dir=skill_dir,
+        require_signature=args.require_signature,
+        signature_path=Path(str(manifest_path) + ".sig"),
+        public_key=args.public_key,
+    )
     if args.audit:
         entry = append_audit(Path(args.audit), {"tool": "skillmoat_gate", "decision": decision})
         decision["audit_entry_hash"] = entry["entry_hash"]
@@ -312,8 +352,15 @@ def build_parser() -> argparse.ArgumentParser:
     l.add_argument("skill_dir")
     l.set_defaults(fn=cmd_lock)
 
+    sgn = sub.add_parser("sign", help="write a detached Ed25519 manifest signature")
+    sgn.add_argument("skill_dir")
+    sgn.add_argument("--key", required=True, help="path to 64-hex-character Ed25519 seed")
+    sgn.set_defaults(fn=cmd_sign)
+
     v = sub.add_parser("verify", help="verify manifest, lockfile and current files")
     v.add_argument("skill_dir")
+    v.add_argument("--require-signature", action="store_true")
+    v.add_argument("--public-key", help="path to 64-hex-character Ed25519 public key to pin")
     v.set_defaults(fn=cmd_verify)
 
     d = sub.add_parser("diff", help="diff capabilities between two manifests")
@@ -340,6 +387,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--lock")
     g.add_argument("--request", help="JSON request string, or - for stdin")
     g.add_argument("--audit", help="append decision to hash-chained JSONL audit log")
+    g.add_argument("--require-signature", action="store_true")
+    g.add_argument("--public-key", help="path to 64-hex-character Ed25519 public key to pin")
     g.set_defaults(fn=cmd_gate)
 
     av = sub.add_parser("audit-verify", help="verify a hash-chained audit log")

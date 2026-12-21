@@ -8,7 +8,8 @@ import posixpath
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .manifest import build_manifest, canonical_json, manifest_digest
+from .manifest import SIGNATURE_NAME, build_manifest, canonical_json, manifest_digest
+from .signing import signature_status
 
 
 def utcnow() -> str:
@@ -42,7 +43,10 @@ def _path_within(path: str, declared: str) -> bool:
 
 
 def evaluate(manifest: dict, lock: dict, request: object,
-             skill_dir: str | Path | None = None) -> dict:
+             skill_dir: str | Path | None = None,
+             require_signature: bool = False,
+             signature_path: str | Path | None = None,
+             public_key: str | Path | None = None) -> dict:
     """Return a deterministic allow/deny decision for one capability request."""
     def deny(reason: str) -> dict:
         return {"allow": False, "reason": reason, "skill": manifest.get("skill", {}).get("name"),
@@ -63,6 +67,18 @@ def evaluate(manifest: dict, lock: dict, request: object,
             return deny("skill_dir_invalid")
         if current["content_hash"] != lock.get("content_hash"):
             return deny("skill_content_drift")
+    if require_signature:
+        if signature_path is not None:
+            spath = Path(signature_path)
+        elif skill_dir is not None:
+            spath = Path(skill_dir) / SIGNATURE_NAME
+        else:
+            spath = None
+        code = "signature_missing" if spath is None else signature_status(
+            manifest, spath, public_key
+        )
+        if code:
+            return deny(code)
     if not isinstance(request, dict):
         return deny("invalid_request")
     if "skill" in request and request.get("skill") != skill_name:
