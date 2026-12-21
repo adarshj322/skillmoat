@@ -62,7 +62,9 @@ python3 -m skillmoat gate --skill-dir path/to/my-skill --require-signature \
 
 `verify --require-signature` checks `skills.cap.json.sig` against the manifest and adds `signature_missing`, `signature_invalid`, or `signature_mismatch` to `drift` (exit `1`) when it is missing, malformed, tampered, or does not match the manifest. `gate --require-signature` denies with the same reason code and exit `2` before capability evaluation. Without `--require-signature`, both commands behave exactly as before. `--public-key` is optional and points to a file containing the pinned 64-hex-character Ed25519 public key; when omitted, the artifact's embedded `public_key` is checked for self-consistency. With explicit `gate --manifest`/`--lock` paths, the signature path is `<manifest-path>.sig`.
 
-Trust anchor limit: without a pinned `--public-key`, a signature proves consistency between the manifest and the signature artifact, not authorship — an attacker who can replace both files can re-sign with their own key. Pin `--public-key` out of band to authenticate the signer. The pure-Python Ed25519 implementation is not constant-time.
+The same options are enforced on both adapter paths: `gate-hook --require-signature [--public-key public.key]` checks `skills.cap.json.sig` in `--skill-dir` and fails closed on signature errors; the MCP tools `skillmoat_verify` and `skillmoat_gate` accept `require_signature` (boolean) and `public_key` (path string), with `skillmoat_gate` using `<manifest-path>.sig` when explicit `manifest`/`lock` paths are supplied.
+
+Trust anchor limit: without a pinned `--public-key` (or MCP `public_key`), a signature proves consistency between the manifest and the signature artifact, not authorship — an attacker who can replace both files can re-sign with their own key. Pin `--public-key` out of band to authenticate the signer. The pure-Python Ed25519 implementation is not constant-time.
 
 ### Diffing manifests
 
@@ -94,9 +96,11 @@ Prints a deterministic JSON envelope `{"harness", "snippet", "notes"}`. The snip
 
 ```bash
 python3 -m skillmoat gate-hook --harness claude-code --skill-dir /path/to/my-skill < hook-input.json
+python3 -m skillmoat gate-hook --harness claude-code --skill-dir /path/to/my-skill \
+  --require-signature --public-key public.key < hook-input.json
 ```
 
-Reads one Claude Code `PreToolUse` JSON object from stdin (`tool_name` plus optional `tool_input`) and exits `0` with empty output to allow, or `2` with one `skillmoat: <reason>` line on stderr to deny. Only `--harness claude-code` is supported; unsupported harnesses or a missing `--skill-dir` print `skillmoat: ...` and exit `1` without reading stdin. Malformed stdin (empty, invalid JSON, non-object, missing/blank `tool_name`, non-object `tool_input`) fails closed with exit `2` and `invalid_hook_input`.
+Reads one Claude Code `PreToolUse` JSON object from stdin (`tool_name` plus optional `tool_input`) and exits `0` with empty output to allow, or `2` with one `skillmoat: <reason>` line on stderr to deny. Only `--harness claude-code` is supported; unsupported harnesses or a missing `--skill-dir` print `skillmoat: ...` and exit `1` without reading stdin. `--require-signature` requires a valid `skills.cap.json.sig` in `--skill-dir` before capability checks; signature failures (`signature_missing`, `signature_invalid`, `signature_mismatch`) fail closed with exit `2`. `--public-key` pins the Ed25519 public key file; omit it and the embedded key is only self-consistency, not a trust anchor. Malformed stdin (empty, invalid JSON, non-object, missing/blank `tool_name`, non-object `tool_input`) fails closed with exit `2` and `invalid_hook_input`.
 
 Mapping: every call is checked against the manifest `tools` list (frontmatter `allowed-tools`). `WebFetch` also maps the hostname of an `http`/`https` `tool_input.url` to a `network` check; `Read`, `Write`, `Edit`, and `MultiEdit` map `tool_input.file_path` to a `filesystem` check; `NotebookEdit` maps `tool_input.notebook_path`. Missing or unusable mapped values deny as `missing_host` or `missing_path`. Other tools receive only the tool-name check. Checks run tool first, then capability; any denial exits `2`.
 
@@ -118,7 +122,9 @@ Run the stdio MCP server:
 python3 -m skillmoat mcp
 ```
 
-It exposes three tools: `skillmoat_manifest`, `skillmoat_verify`, `skillmoat_gate`. Point your harness's MCP configuration at `python3 -m skillmoat mcp` (or an installed `skillmoat mcp`). The repo also ships an Agent Skill at `skills/skillmoat/SKILL.md`.
+It exposes three tools: `skillmoat_manifest`, `skillmoat_verify`, `skillmoat_gate`. `skillmoat_verify` accepts optional `require_signature` (boolean) and `public_key` (pinned Ed25519 key file path), forwarding both to verification; signature problems appear as `ok: false` with the reason in `drift`. `skillmoat_gate` accepts the same optional `require_signature` and `public_key`; a signature denial is a normal decision payload (`allow: false`, `reason: signature_*`), not a tool error (`isError: false`), and uses `<manifest-path>.sig` when explicit `manifest`/`lock` paths are given. Without `require_signature`, both tools behave as before. Point your harness's MCP configuration at `python3 -m skillmoat mcp` (or an installed `skillmoat mcp`). The repo also ships an Agent Skill at `skills/skillmoat/SKILL.md`.
+
+As with the CLI, a pinned `public_key` is the trust anchor; without it a signature proves consistency between manifest and signature file, not authorship. The pure-Python Ed25519 implementation is not constant-time.
 
 ## Limits
 

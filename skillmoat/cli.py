@@ -305,8 +305,14 @@ def cmd_gate_hook(args: argparse.Namespace) -> int:
             return 2
         skill_dir = Path(args.skill_dir)
         manifest, lock = load_manifest_lock(skill_dir / MANIFEST_NAME, skill_dir / LOCK_NAME)
+        signature_path = skill_dir / SIGNATURE_NAME
         for request in map_hook_request(payload):
-            decision = evaluate(manifest, lock, request, skill_dir=skill_dir)
+            decision = evaluate(
+                manifest, lock, request, skill_dir=skill_dir,
+                require_signature=args.require_signature,
+                signature_path=signature_path,
+                public_key=args.public_key,
+            )
             if not decision.get("allow"):
                 print(f"skillmoat: {decision.get('reason')}", file=sys.stderr)
                 return 2
@@ -379,6 +385,8 @@ def build_parser() -> argparse.ArgumentParser:
     gh = sub.add_parser("gate-hook", help="evaluate a Claude Code PreToolUse hook payload from stdin")
     gh.add_argument("--harness", required=True)
     gh.add_argument("--skill-dir")
+    gh.add_argument("--require-signature", action="store_true")
+    gh.add_argument("--public-key", help="path to 64-hex-character Ed25519 public key to pin")
     gh.set_defaults(fn=cmd_gate_hook)
 
     g = sub.add_parser("gate", help="evaluate a deterministic capability request")

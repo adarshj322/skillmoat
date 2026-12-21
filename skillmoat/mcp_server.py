@@ -28,7 +28,11 @@ TOOLS = [
         "description": "Verify a skill's manifest, lockfile and current files against drift.",
         "inputSchema": {
             "type": "object",
-            "properties": {"skill_dir": {"type": "string"}},
+            "properties": {
+                "skill_dir": {"type": "string"},
+                "require_signature": {"type": "boolean"},
+                "public_key": {"type": "string"},
+            },
             "required": ["skill_dir"],
         },
     },
@@ -43,6 +47,8 @@ TOOLS = [
                 "lock": {"type": "string"},
                 "request": {"type": "object"},
                 "audit": {"type": "string"},
+                "require_signature": {"type": "boolean"},
+                "public_key": {"type": "string"},
             },
             "required": ["request"],
         },
@@ -72,7 +78,11 @@ def call_tool(name: str, arguments: dict) -> dict:
                 "files": len(manifest["files"]),
             })
         if name == "skillmoat_verify":
-            return _text_result(verify(Path(str(arguments.get("skill_dir", "")))))
+            return _text_result(verify(
+                Path(str(arguments.get("skill_dir", ""))),
+                require_signature=bool(arguments.get("require_signature", False)),
+                public_key=arguments.get("public_key"),
+            ))
         if name == "skillmoat_gate":
             request = arguments.get("request")
             if not isinstance(request, dict):
@@ -83,7 +93,12 @@ def call_tool(name: str, arguments: dict) -> dict:
             if not manifest_path or not lock_path:
                 return _text_result({"error": "skill_dir or manifest+lock paths required"}, True)
             manifest, lock = load_manifest_lock(manifest_path, lock_path)
-            decision = evaluate(manifest, lock, request, skill_dir=skill_dir)
+            decision = evaluate(
+                manifest, lock, request, skill_dir=skill_dir,
+                require_signature=bool(arguments.get("require_signature", False)),
+                signature_path=Path(str(manifest_path) + ".sig"),
+                public_key=arguments.get("public_key"),
+            )
             audit_path = arguments.get("audit")
             if audit_path:
                 entry = append_audit(str(audit_path), {"tool": "skillmoat_gate", "decision": decision})
