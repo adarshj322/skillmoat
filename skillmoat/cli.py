@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .gate import append_audit, evaluate, load_manifest_lock, tail_audit, verify_audit
+from .hook import map_hook_request
 from .manifest import (
     CAPABILITY_FIELDS,
     LOCK_NAME,
@@ -239,6 +240,45 @@ def cmd_gate(args: argparse.Namespace) -> int:
     return 0 if decision.get("allow") else 2
 
 
+def cmd_gate_hook(args: argparse.Namespace) -> int:
+    if args.harness != "claude-code":
+        print(f"skillmoat: unsupported harness: {args.harness}", file=sys.stderr)
+        return 1
+    if not args.skill_dir:
+        print("skillmoat: --skill-dir required", file=sys.stderr)
+        return 1
+    try:
+        try:
+            payload = json.loads(sys.stdin.read())
+        except (OSError, ValueError):
+            print("skillmoat: invalid_hook_input", file=sys.stderr)
+            return 2
+        if not isinstance(payload, dict):
+            print("skillmoat: invalid_hook_input", file=sys.stderr)
+            return 2
+        tool_name = payload.get("tool_name")
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            print("skillmoat: invalid_hook_input", file=sys.stderr)
+            return 2
+        if "tool_input" in payload and not isinstance(payload["tool_input"], dict):
+            print("skillmoat: invalid_hook_input", file=sys.stderr)
+            return 2
+        skill_dir = Path(args.skill_dir)
+        manifest, lock = load_manifest_lock(skill_dir / MANIFEST_NAME, skill_dir / LOCK_NAME)
+        for request in map_hook_request(payload):
+            decision = evaluate(manifest, lock, request, skill_dir=skill_dir)
+            if not decision.get("allow"):
+                print(f"skillmoat: {decision.get('reason')}", file=sys.stderr)
+                return 2
+    except (OSError, ValueError) as e:
+        print(f"skillmoat: {e}", file=sys.stderr)
+        return 2
+    except (AttributeError, KeyError, TypeError):
+        print("skillmoat: invalid_manifest", file=sys.stderr)
+        return 2
+    return 0
+
+
 def cmd_audit_verify(args: argparse.Namespace) -> int:
     result = verify_audit(Path(args.audit_path))
     _emit(result)
@@ -288,6 +328,11 @@ def build_parser() -> argparse.ArgumentParser:
     hc = sub.add_parser("hook-config", help="print example harness hook/MCP configuration")
     hc.add_argument("--harness", required=True)
     hc.set_defaults(fn=cmd_hook_config)
+
+    gh = sub.add_parser("gate-hook", help="evaluate a Claude Code PreToolUse hook payload from stdin")
+    gh.add_argument("--harness", required=True)
+    gh.add_argument("--skill-dir")
+    gh.set_defaults(fn=cmd_gate_hook)
 
     g = sub.add_parser("gate", help="evaluate a deterministic capability request")
     g.add_argument("--skill-dir")

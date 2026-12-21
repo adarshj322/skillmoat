@@ -73,6 +73,18 @@ python3 -m skillmoat hook-config --harness codex
 
 Prints a deterministic JSON envelope `{"harness", "snippet", "notes"}`. The snippet is a harness-native example: OpenCode JSON with a local MCP server, Claude Code JSON with a `PreToolUse` gate hook, or Codex TOML with an MCP server. Snippets are examples, not automatic adapters: merge them into your harness config and replace `/path/to/skill` in the Claude Code hook with the locked skill directory. Notes identify placeholder paths and restate gate exit codes (`0` allow, `2` deny, `1` usage/error). Unknown harnesses print `skillmoat: ...` to stderr and exit `1`.
 
+### Claude Code `PreToolUse` gate hook
+
+```bash
+python3 -m skillmoat gate-hook --harness claude-code --skill-dir /path/to/my-skill < hook-input.json
+```
+
+Reads one Claude Code `PreToolUse` JSON object from stdin (`tool_name` plus optional `tool_input`) and exits `0` with empty output to allow, or `2` with one `skillmoat: <reason>` line on stderr to deny. Only `--harness claude-code` is supported; unsupported harnesses or a missing `--skill-dir` print `skillmoat: ...` and exit `1` without reading stdin. Malformed stdin (empty, invalid JSON, non-object, missing/blank `tool_name`, non-object `tool_input`) fails closed with exit `2` and `invalid_hook_input`.
+
+Mapping: every call is checked against the manifest `tools` list (frontmatter `allowed-tools`). `WebFetch` also maps the hostname of an `http`/`https` `tool_input.url` to a `network` check; `Read`, `Write`, `Edit`, and `MultiEdit` map `tool_input.file_path` to a `filesystem` check; `NotebookEdit` maps `tool_input.notebook_path`. Missing or unusable mapped values deny as `missing_host` or `missing_path`. Other tools receive only the tool-name check. Checks run tool first, then capability; any denial exits `2`.
+
+Fail-closed: missing, unreadable, or malformed `skills.cap.json`/`skills.lock.json`, manifest tampering, and skill content drift (`skill_content_drift`) exit `2` with a `skillmoat: ...` reason instead of gate's error exit `1`. Output is deterministic. Limits: only the mapped arguments above are inspected — `Bash` commands and other tool inputs are not; no Claude Code JSON permission response is emitted, only exit codes and stderr.
+
 ### Audit log tail
 
 ```bash
