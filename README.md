@@ -11,7 +11,7 @@ Agent skills are ordinary folders with `SKILL.md` plus scripts and hooks. Once i
 1. **Manifest** — `skills.cap.json` lists files, content hashes, and extracted capabilities.
 2. **Lock** — `skills.lock.json` pins the content hash and manifest digest.
 3. **Verify** — detects changed files or a tampered manifest.
-4. **Gate** — evaluates `network`, `filesystem`, `tool`, and `script` requests deny-by-default against the locked manifest, with an optional hash-chained JSONL audit log.
+4. **Gate** — evaluates `network`, `filesystem`, `tool`, `script`, and `env` requests deny-by-default against the locked manifest, with an optional hash-chained JSONL audit log.
 5. **Sign** — optionally writes a detached Ed25519 signature over the manifest digest, verifiable in `verify` and `gate`.
 
 ## Quickstart
@@ -45,6 +45,7 @@ Gate exit codes: `0` = allow, `2` = deny, `1` = usage/error. Decisions print as 
 | `filesystem` | `{"action":"filesystem","path":"~/.ssh/id_rsa"}` |
 | `tool` | `{"action":"tool","tool":"Read"}` |
 | `script` | `{"action":"script","path":"scripts/run.sh"}` |
+| `env` | `{"action":"env","name":"API_TOKEN"}` |
 
 Any `--skill-dir` drift — a modified script or edited manifest — denies the request with `skill_content_drift` or `manifest_lock_mismatch`.
 

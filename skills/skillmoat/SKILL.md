@@ -28,4 +28,4 @@ Use SkillMoat before installing or running an untrusted agent skill. It turns a 
 - An `allow` decision means a capability was declared; it is not proof that the skill is safe.
 - Never widen `skills.cap.json` or regenerate `skills.lock.json` silently to bypass a denied request.
 - Without a pinned `--public-key`, a signature proves consistency between the manifest and `skills.cap.json.sig`, not authorship; pin the public key out of band to authenticate the signer. Pure-Python Ed25519 is not constant-time.
-- Supported request shapes: `{"action":"network","host":"..."}`, `{"action":"filesystem","path":"..."}`, `{"action":"tool","tool":"..."}`, `{"action":"script","path":"..."}`.
+- Supported request shapes: `{"action":"network","host":"..."}`, `{"action":"filesystem","path":"..."}`, `{"action":"tool","tool":"..."}`, `{"action":"script","path":"..."}`, `{"action":"env","name":"..."}`.

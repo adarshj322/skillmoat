@@ -117,6 +117,16 @@ def evaluate(manifest: dict, lock: dict, request: object,
         scripts = [posixpath.normpath(str(s)) for s in (caps.get("scripts") or [])]
         allow = bool(norm) and norm in scripts
         reason = "declared_script" if allow else "undeclared_script"
+    elif action == "env":
+        raw_name = request.get("name")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            reason = "missing_env"
+        else:
+            name = raw_name.strip()
+            env_vars = caps.get("env_vars")
+            rules = env_vars if isinstance(env_vars, list) else []
+            allow = name in [v for v in rules if isinstance(v, str)]
+            reason = "declared_env_var" if allow else "undeclared_env_var"
     else:
         reason = "unknown_action"
 
