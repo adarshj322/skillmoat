@@ -4,6 +4,8 @@ Portable capability firewall for AI agent skills.
 
 SkillMoat turns an installed skill folder into a reviewable capability manifest, pins it in a hash-pinned lockfile, and answers capability requests with deterministic allow/deny decisions across OpenCode, Claude Code, and Codex.
 
+![SkillMoat demo: a declared network host is allowed; an undeclared host, a secret env var, and a post-lock script edit are all denied](marketing/demo.svg)
+
 ## Why
 
 Agent skills are ordinary folders with `SKILL.md` plus scripts and hooks. Once installed from a registry, they can reference network hosts, filesystem paths, environment variables, tools, and executable scripts. Static scanners are easy to bypass or disagree; SkillMoat starts from the capability contract instead:
