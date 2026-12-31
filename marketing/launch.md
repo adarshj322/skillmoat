@@ -90,6 +90,13 @@ the limits paragraph from the Show HN text.
 ## Awesome-list one-liners
 
 - **awesome-claude-code:** `SkillMoat — deny-by-default capability firewall for skills: signed manifests, hash-pinned lockfiles, gate-hook + MCP enforcement across Claude Code, OpenCode, and Codex.`
+  - Submission rules (checked 2026-12-31): **no PRs** — recommendations go through the
+    human-submitted web issue form (`issues/new?template=recommend-resource.yml`),
+    and the maintainer states recommendations must be created by human beings, so
+    paste it yourself rather than automating it. Eligibility: resource ≥14 days old
+    with active development, or ≥100 stars. SkillMoat's first commit was
+    2026-12-21, so it becomes eligible on/after **2027-01-04** (active-development
+    prong). Description must be a one-line factual description, no emojis.
 - **awesome-mcp / MCP lists:** `SkillMoat MCP server — verify a skill's locked capability manifest and gate network/filesystem/tool/script/env requests with deterministic allow/deny decisions.`
 
 ## Posting order
